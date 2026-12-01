@@ -145,3 +145,34 @@ export const receptionStockSchema = z.object({
   lignes: z.array(ligneReceptionStockSchema).min(1, 'Ajoutez au moins un article').max(500),
 });
 export type ReceptionStockDto = z.infer<typeof receptionStockSchema>;
+
+/** Motifs d'une sortie de stock hors vente (bon de sortie). */
+export const MOTIFS_SORTIE = {
+  usage_interne: 'Usage interne',
+  casse: 'Casse ou détérioration',
+  peremption: 'Produits périmés',
+  perte: 'Perte ou vol',
+  don: 'Don ou échantillon',
+  autre: 'Autre',
+} as const;
+export type MotifSortie = keyof typeof MOTIFS_SORTIE;
+
+export const sortieStockSchema = z
+  .object({
+    date: dateIso,
+    motif: z.enum(Object.keys(MOTIFS_SORTIE) as [MotifSortie, ...MotifSortie[]], { message: 'Choisissez le motif de la sortie' }),
+    notes: texteOptionnel(300),
+    lignes: z
+      .array(
+        z.object({
+          produitId: z.string().uuid(),
+          /** Lot imposé ; absent : le lot qui périme en premier sort d'abord. */
+          lotId: z.string().uuid().nullable().optional(),
+          quantite: z.number().int().min(1, 'Quantité au moins 1').max(1_000_000),
+        }),
+      )
+      .min(1, 'Ajoutez au moins un article')
+      .max(300),
+  })
+  .refine((d) => d.motif !== 'autre' || !!d.notes, { message: 'Précisez le motif de la sortie', path: ['notes'] });
+export type SortieStockDto = z.infer<typeof sortieStockSchema>;

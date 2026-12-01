@@ -6,11 +6,14 @@ import {
   comptageInventaireSchema,
   ouvertureInventaireSchema,
   PERMISSIONS,
+  SortieStockDto,
+  sortieStockSchema,
 } from '@somidac/shared';
 import { AppareilCourant, ModuleMetier, Permissions, UtilisateurCourant } from '../../noyau/auth/decorateurs';
 import type { AppareilConnecte, UtilisateurConnecte } from '../../noyau/commun/requete';
 import { ZodPipe } from '../../noyau/commun/zod.pipe';
 import { InventairesService } from './inventaires.service';
+import { SortiesStockService } from './sorties.service';
 import { aujourdhui, StockService } from './stock.service';
 import { typeMouvement } from '../../noyau/base/schema';
 
@@ -19,7 +22,10 @@ const TYPES_MOUVEMENT: string[] = typeMouvement.enumValues;
 @Controller('stock')
 @ModuleMetier('stock')
 export class StockController {
-  constructor(private readonly stock: StockService) {}
+  constructor(
+    private readonly stock: StockService,
+    private readonly sortiesStock: SortiesStockService,
+  ) {}
 
   @Get()
   etat(@UtilisateurCourant() u: UtilisateurConnecte, @Query('recherche') recherche?: string, @Query('alertes') alertes?: string) {
@@ -56,6 +62,27 @@ export class StockController {
   @Get('produits/:id/mouvements')
   mouvements(@Param('id', ParseUUIDPipe) id: string, @UtilisateurCourant() u: UtilisateurConnecte) {
     return this.stock.mouvements(id, u.permissions.has(PERMISSIONS.COUTS_VOIR));
+  }
+
+  /** Bons de sortie hors vente (usage interne, casse, périmés, perte, don). */
+  @Get('sorties')
+  @Permissions(PERMISSIONS.STOCK_AJUSTER)
+  sorties(@UtilisateurCourant() u: UtilisateurConnecte, @Query('du') du?: string, @Query('au') au?: string) {
+    const jour = /^\d{4}-\d{2}-\d{2}$/;
+    const fin = au && jour.test(au) ? au : aujourdhui();
+    return this.sortiesStock.lister(du && jour.test(du) ? du : `${fin.slice(0, 8)}01`, fin, u);
+  }
+
+  @Get('sorties/:id')
+  @Permissions(PERMISSIONS.STOCK_AJUSTER)
+  sortie(@Param('id', ParseUUIDPipe) id: string, @UtilisateurCourant() u: UtilisateurConnecte) {
+    return this.sortiesStock.detail(id, u);
+  }
+
+  @Post('sorties')
+  @Permissions(PERMISSIONS.STOCK_AJUSTER)
+  enregistrerSortie(@Body(new ZodPipe(sortieStockSchema)) dto: SortieStockDto, @UtilisateurCourant() u: UtilisateurConnecte, @AppareilCourant() a: AppareilConnecte) {
+    return this.sortiesStock.enregistrer(dto, u, a.id);
   }
 
   @Post('ajustements')

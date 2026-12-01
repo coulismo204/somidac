@@ -86,6 +86,12 @@ export class ReceptionsController {
     return this.service.lister(du && jour.test(du) ? du : `${fin.slice(0, 8)}01`, fin);
   }
 
+  /** Bon d'entrée en stock (PDF) : le magasinier y voit les prix d'achat qu'il a saisis. */
+  @Get(':id/bon')
+  bon(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.bon(id);
+  }
+
   @Post()
   enregistrer(@Body(new ZodPipe(receptionStockSchema)) dto: ReceptionStockDto, @UtilisateurCourant() u: UtilisateurConnecte, @AppareilCourant() a: AppareilConnecte) {
     return this.service.enregistrer(dto, u, a.id);

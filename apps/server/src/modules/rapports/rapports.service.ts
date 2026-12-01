@@ -254,7 +254,7 @@ export class RapportsService {
        WHERE d.statut = 'valide' AND d.date >= ${du} AND d.date <= ${au} GROUP BY 1 ORDER BY 2 DESC`);
     const pertes = await this.lignes<{ type: string; valeur: string }>(sql`
       SELECT m.type, sum(m.quantite::numeric * m.cout_centimes / 100.0) AS valeur FROM mouvements_stock m
-       WHERE m.type IN ('casse', 'peremption', 'ajustement', 'inventaire') AND m.date >= ${du}::date AND m.date < ${lendemain(au)}::date
+       WHERE m.type IN ('casse', 'peremption', 'sortie', 'ajustement', 'inventaire') AND m.date >= ${du}::date AND m.date < ${lendemain(au)}::date
        GROUP BY 1`);
     const [tva] = await this.lignes<{ facturee: string; avoirs: string }>(sql`
       SELECT (SELECT coalesce(sum(tva), 0) FROM factures WHERE date >= ${du} AND date <= ${au}) AS facturee,
@@ -262,7 +262,7 @@ export class RapportsService {
     const ventes = nombre(v.ca);
     const cmv = nombre(v.cout);
     const totalDepenses = depenses.reduce((t, x) => t + nombre(x.montant), 0);
-    const libellesPertes: Record<string, string> = { casse: 'Casse', peremption: 'Péremption', ajustement: 'Ajustements de stock', inventaire: 'Écarts d’inventaire' };
+    const libellesPertes: Record<string, string> = { casse: 'Casse', peremption: 'Péremption', sortie: 'Sorties diverses (usage interne, pertes, dons)', ajustement: 'Ajustements de stock', inventaire: 'Écarts d’inventaire' };
     const lignesPertes = pertes.map((p) => ({ type: p.type, libelle: libellesPertes[p.type] ?? p.type, valeur: nombre(p.valeur) })).filter((p) => p.valeur !== 0);
     const totalPertes = lignesPertes.reduce((t, x) => t + x.valeur, 0);
     return {

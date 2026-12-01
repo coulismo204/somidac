@@ -71,6 +71,13 @@
       "when": 1796120852028,
       "tag": "0009_produits_packs_emplacement",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796124796319,
+      "tag": "0010_bons_sortie_stock",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -184,6 +185,8 @@ export const typeMouvement = pgEnum('type_mouvement', [
   'inventaire',
   /** Stock d'ouverture saisi à la mise en service (lot 6). */
   'ouverture',
+  /** Sortie hors vente par bon de sortie : usage interne, perte, don… */
+  'sortie',
 ]);
 
 /** Tout mouvement de stock, avec son document d'origine (§7, table centrale). */
@@ -266,6 +269,8 @@ export const achatLignes = pgTable(
     partFrais: montant('part_frais'),
     coutPieceCentimes: bigint('cout_piece_centimes', { mode: 'number' }),
     lotId: uuid('lot_id').references(() => lots.id),
+    /** Prix de vente du conditionnement à la validation (pour le bon d'entrée). */
+    prixVente: montant('prix_vente'),
   },
   (t) => [index('achat_lignes_achat_idx').on(t.achatId), check('achat_lignes_quantite', sql`${t.quantite} > 0`)],
 );
@@ -309,4 +314,44 @@ export const inventaireLignes = pgTable(
     quantiteComptee: integer('quantite_comptee'),
   },
   (t) => [uniqueIndex('inventaire_lignes_lot_uq').on(t.inventaireId, t.lotId)],
+);
+
+/** Bon de sortie de stock hors vente (usage interne, casse, perte, don…), numéroté BS. */
+export const sortiesStock = pgTable(
+  'sorties_stock',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    numero: text('numero').notNull(),
+    date: date('date', { mode: 'string' }).notNull(),
+    motif: text('motif').notNull(),
+    notes: text('notes'),
+    creePar: uuid('cree_par')
+      .notNull()
+      .references(() => utilisateurs.id),
+    creeLe: horodatage('cree_le').notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('sorties_stock_numero_uq').on(t.numero), index('sorties_stock_date_idx').on(t.date)],
+);
+
+export const sortieStockLignes = pgTable(
+  'sortie_stock_lignes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    sortieId: uuid('sortie_id')
+      .notNull()
+      .references(() => sortiesStock.id),
+    ordre: integer('ordre').notNull(),
+    produitId: uuid('produit_id')
+      .notNull()
+      .references(() => produits.id),
+    /** Pièces sorties. */
+    quantite: integer('quantite').notNull(),
+    /** Coût moyen d'une pièce sortie (centimes de FCFA). */
+    coutPieceCentimes: bigint('cout_piece_centimes', { mode: 'number' }).notNull(),
+    /** Prix de vente d'une pièce au moment de la sortie (hors taxe). */
+    prixVente: montant('prix_vente'),
+    /** Lots entamés : [{ numero, datePeremption, quantite }]. */
+    lots: jsonb('lots').notNull().default([]),
+  },
+  (t) => [index('sortie_stock_lignes_sortie_idx').on(t.sortieId), check('sortie_stock_lignes_quantite', sql`${t.quantite} > 0`)],
 );

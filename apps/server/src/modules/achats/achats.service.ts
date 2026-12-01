@@ -160,7 +160,7 @@ export class AchatsService {
         });
         await tx
           .update(achatLignes)
-          .set({ quantitePieces: pieces, montant: montants[i], partFrais: parts[i], coutPieceCentimes, lotId })
+          .set({ quantitePieces: pieces, montant: montants[i], partFrais: parts[i], coutPieceCentimes, lotId, prixVente: c.prixVente })
           .where(eq(achatLignes.id, l.id));
       }
       // Le montant réglé au grossiste devient un vrai paiement (PAI), qui sort du compte choisi (lot 4).

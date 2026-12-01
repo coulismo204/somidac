@@ -7,6 +7,7 @@ export const TYPES_DOCUMENTS = {
   AV: 'Avoir',
   PAI: 'Paiement',
   DEP: 'Dépense',
+  BS: 'Bon de sortie',
 } as const;
 
 export type TypeDocument = keyof typeof TYPES_DOCUMENTS;

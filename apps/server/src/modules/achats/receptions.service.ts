@@ -113,6 +113,30 @@ export class ReceptionsService {
     });
   }
 
+  /** Bon d'entrée en stock : quantités reçues, prix d'achat et prix de vente à la réception. */
+  async bon(id: string) {
+    const [a] = (
+      await this.db.execute(sql`
+        SELECT a.id, a.numero, a.date::text AS date, a.type_document AS "typeDocument", a.reference_fournisseur AS reference, a.statut,
+               f.nom AS fournisseur, f.telephone AS "telephoneFournisseur", u.nom_complet AS auteur
+          FROM achats a JOIN fournisseurs f ON f.id = a.fournisseur_id LEFT JOIN utilisateurs u ON u.id = coalesce(a.valide_par, a.cree_par)
+         WHERE a.id = ${id}`)
+    ).rows as { id: string; numero: string | null; date: string; typeDocument: string; reference: string | null; statut: string; fournisseur: string; telephoneFournisseur: string | null; auteur: string | null }[];
+    if (!a) throw new ErreurMetier('INTROUVABLE', 'Réception introuvable', HttpStatus.NOT_FOUND);
+    if (a.statut !== 'valide') throw new ErreurMetier('ACHAT_NON_VALIDE', "Cet achat n'est pas encore validé : rien n'est entré en stock");
+    const lignes = (
+      await this.db.execute(sql`
+        SELECT l.id, p.code, p.designation, c.nom AS conditionnement, c.nb_pieces AS "nbPieces", l.quantite, l.prix_unitaire AS "prixAchat",
+               coalesce(l.prix_vente, c.prix_vente) AS "prixVente", l.numero_lot AS "numeroLot", l.date_peremption::text AS "datePeremption"
+          FROM achat_lignes l JOIN produits p ON p.id = l.produit_id JOIN conditionnements c ON c.id = l.conditionnement_id
+         WHERE l.achat_id = ${id} ORDER BY l.ordre`)
+    ).rows as { id: string; code: string; designation: string; conditionnement: string; nbPieces: number; quantite: number; prixAchat: string; prixVente: string | null; numeroLot: string | null; datePeremption: string | null }[];
+    return {
+      ...a,
+      lignes: lignes.map((l) => ({ ...l, prixAchat: Number(l.prixAchat), prixVente: l.prixVente == null ? null : Number(l.prixVente) })),
+    };
+  }
+
   /** Réceptions de la période : valeur d'achat et bénéfice attendu aux prix de vente actuels. */
   async lister(du: string, au: string) {
     const lignes = (
