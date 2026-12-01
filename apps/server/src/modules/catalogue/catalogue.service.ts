@@ -2,7 +2,7 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { CategorieDto, MarqueDto, PERMISSIONS, ProduitDto } from '@somidac/shared';
 import { and, asc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { AuditService } from '../../noyau/audit/audit.service';
-import { DB, Db, Tx } from '../../noyau/base/base';
+import { DB, Db, DbOuTx, Tx } from '../../noyau/base/base';
 import {
   achatLignes,
   blLignes,
@@ -11,6 +11,7 @@ import {
   conditionnements,
   lots,
   marques,
+  packComposants,
   produits,
   sequencesDocuments,
   sites,
@@ -29,6 +30,46 @@ export async function codeProduitSuivant(tx: Tx): Promise<string> {
     })
     .returning({ valeur: sequencesDocuments.derniereValeur });
   return `P-${String(ligne.valeur).padStart(4, '0')}`;
+}
+
+export interface ComposantPack {
+  produitId: string;
+  code: string;
+  designation: string;
+  quantite: number;
+  stock: number;
+  actif: boolean;
+  cmpCentimes: number;
+}
+
+/**
+ * Packs : composition, stock disponible (nombre de packs complets que permettent les composants)
+ * et coût d'un pack (somme des coûts moyens de ses composants).
+ */
+export async function etatPacks(tx: DbOuTx, packIds: string[]) {
+  const res = new Map<string, { stock: number; cmpCentimes: number; composants: ComposantPack[] }>();
+  if (!packIds.length) return res;
+  const lignes = await tx
+    .select({
+      packId: packComposants.packId,
+      produitId: produits.id,
+      code: produits.code,
+      designation: produits.designation,
+      quantite: packComposants.quantite,
+      stock: produits.stock,
+      actif: produits.actif,
+      cmpCentimes: produits.cmpCentimes,
+    })
+    .from(packComposants)
+    .innerJoin(produits, eq(produits.id, packComposants.composantId))
+    .where(inArray(packComposants.packId, packIds))
+    .orderBy(asc(produits.designation));
+  for (const id of packIds) {
+    const composants = lignes.filter((l) => l.packId === id).map(({ packId: _p, ...c }) => c);
+    const stock = composants.length ? Math.min(...composants.map((c) => (c.actif ? Math.floor(c.stock / c.quantite) : 0))) : 0;
+    res.set(id, { stock, cmpCentimes: composants.reduce((t, c) => t + c.cmpCentimes * c.quantite, 0), composants });
+  }
+  return res;
 }
 
 @Injectable()
@@ -85,16 +126,29 @@ export class CatalogueService {
       conditions.push(or(ilike(produits.designation, motif), ilike(produits.code, motif), inArray(produits.id, parCode)));
     }
     const liste = await this.db
-      .select({ p: produits, categorie: categories.nom, typeCategorie: categories.type, marque: marques.nom })
+      .select({
+        p: produits,
+        categorie: categories.nom,
+        typeCategorie: categories.type,
+        marque: marques.nom,
+        codeBarre: sql<string | null>`(SELECT cb.code FROM codes_barres cb WHERE cb.produit_id = ${produits.id} ORDER BY cb.code LIMIT 1)`,
+        fournisseur: sql<string | null>`(SELECT f.nom FROM achat_lignes al JOIN achats a ON a.id = al.achat_id JOIN fournisseurs f ON f.id = a.fournisseur_id
+                                          WHERE al.produit_id = ${produits.id} AND a.statut = 'valide' ORDER BY a.date DESC, a.numero DESC LIMIT 1)`,
+      })
       .from(produits)
       .innerJoin(categories, eq(categories.id, produits.categorieId))
       .leftJoin(marques, eq(marques.id, produits.marqueId))
       .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(asc(produits.designation))
-      .limit(1000);
+      .limit(2000);
     const ids = liste.map((l) => l.p.id);
     const conds = ids.length ? await this.db.select().from(conditionnements).where(inArray(conditionnements.produitId, ids)).orderBy(asc(conditionnements.nbPieces)) : [];
-    return liste.map((l) => this.vue(l.p, { categorie: l.categorie, typeCategorie: l.typeCategorie, marque: l.marque }, conds.filter((c) => c.produitId === l.p.id), [], options.voirCouts));
+    const packs = await etatPacks(this.db, liste.filter((l) => l.p.estPack).map((l) => l.p.id));
+    return liste.map((l) => ({
+      ...this.vue(l.p, { categorie: l.categorie, typeCategorie: l.typeCategorie, marque: l.marque }, conds.filter((c) => c.produitId === l.p.id), [], options.voirCouts, packs.get(l.p.id)),
+      codeBarre: l.codeBarre,
+      fournisseur: l.fournisseur,
+    }));
   }
 
   async detail(id: string, voirCouts: boolean) {
@@ -112,8 +166,9 @@ export class CatalogueService {
       .from(lots)
       .where(and(eq(lots.produitId, id), sql`${lots.quantite} > 0`))
       .orderBy(sql`${lots.datePeremption} ASC NULLS LAST`);
+    const pack = l.p.estPack ? (await etatPacks(this.db, [id])).get(id) : undefined;
     return {
-      ...this.vue(l.p, { categorie: l.categorie, typeCategorie: l.typeCategorie, marque: l.marque }, conds, codes, voirCouts),
+      ...this.vue(l.p, { categorie: l.categorie, typeCategorie: l.typeCategorie, marque: l.marque }, conds, codes, voirCouts, pack),
       lots: lotsProduit.map((x) => ({ id: x.id, numero: x.numero, datePeremption: x.datePeremption, quantite: x.quantite })),
     };
   }
@@ -127,6 +182,7 @@ export class CatalogueService {
 
   async creer(dto: ProduitDto, u: UtilisateurConnecte, appareilId: string) {
     this.verifierConditionnements(dto);
+    const estPack = dto.composants.length > 0;
     if (dto.conditionnements.some((c) => c.prixVente != null) && !u.permissions.has(PERMISSIONS.PRIX_MODIFIER)) {
       throw new ErreurMetier('PERMISSION_REFUSEE', "Vous n'avez pas le droit de fixer les prix de vente : laissez-les vides", HttpStatus.FORBIDDEN);
     }
@@ -141,18 +197,22 @@ export class CatalogueService {
           designation: dto.designation,
           categorieId: dto.categorieId,
           marqueId: dto.marqueId ?? null,
-          suiviLot: dto.suiviLot,
-          seuilAlerte: dto.seuilAlerte,
+          // Un pack n'a ni lot ni seuil propres : ce sont ceux de ses composants.
+          suiviLot: estPack ? false : dto.suiviLot,
+          seuilAlerte: estPack ? 0 : dto.seuilAlerte,
           actif: dto.actif,
+          estPack,
+          emplacement: dto.emplacement ?? null,
           creePar: u.id,
         })
         .returning();
+      await this.ecrireComposants(tx, p.id, dto);
       const conds = await tx
         .insert(conditionnements)
         .values(dto.conditionnements.map((c) => ({ produitId: p.id, nom: c.nom, nbPieces: c.nbPieces, prixVente: c.prixVente ?? null, actif: c.actif })))
         .returning();
       await this.enregistrerCodes(tx, p.id, dto, conds);
-      await this.audit.enregistrer(tx, { action: 'produit.cree', utilisateurId: u.id, appareilId, entite: 'produit', entiteId: p.id, apres: { ...dto, code } });
+      await this.audit.enregistrer(tx, { action: estPack ? 'pack.cree' : 'produit.cree', utilisateurId: u.id, appareilId, entite: 'produit', entiteId: p.id, apres: { ...dto, code } });
       return { id: p.id, code };
     });
   }
@@ -162,6 +222,14 @@ export class CatalogueService {
     return this.db.transaction(async (tx) => {
       const [avant] = await tx.select().from(produits).where(eq(produits.id, id)).for('update');
       if (!avant) throw new ErreurMetier('INTROUVABLE', 'Produit introuvable', HttpStatus.NOT_FOUND);
+      const estPack = dto.composants.length > 0;
+      if (avant.estPack !== estPack) {
+        throw new ErreurMetier(
+          'NATURE_PRODUIT',
+          avant.estPack ? 'Un pack doit garder au moins un composant' : 'Un produit simple ne peut pas devenir un pack : créez le pack à part',
+        );
+      }
+      const composantsAvant = estPack ? await tx.select().from(packComposants).where(eq(packComposants.packId, id)) : [];
       const condsAvant = await tx.select().from(conditionnements).where(eq(conditionnements.produitId, id));
 
       // Changer un prix de vente demande la permission « Modifier les prix de vente ».
@@ -179,12 +247,18 @@ export class CatalogueService {
           designation: dto.designation,
           categorieId: dto.categorieId,
           marqueId: dto.marqueId ?? null,
-          suiviLot: dto.suiviLot,
-          seuilAlerte: dto.seuilAlerte,
+          suiviLot: estPack ? false : dto.suiviLot,
+          seuilAlerte: estPack ? 0 : dto.seuilAlerte,
           actif: dto.actif,
+          emplacement: dto.emplacement ?? null,
           modifieLe: new Date(),
         })
         .where(eq(produits.id, id));
+      if (estPack) {
+        // La nouvelle composition vaut pour les ventes à venir ; les bons déjà validés gardent leurs sorties.
+        await tx.delete(packComposants).where(eq(packComposants.packId, id));
+        await this.ecrireComposants(tx, id, dto);
+      }
 
       const utilises = new Set([
         ...(await tx.selectDistinct({ id: achatLignes.conditionnementId }).from(achatLignes).where(eq(achatLignes.produitId, id))).map((x) => x.id),
@@ -219,7 +293,11 @@ export class CatalogueService {
         appareilId,
         entite: 'produit',
         entiteId: id,
-        avant: { ...avant, conditionnements: condsAvant.map((c) => ({ nom: c.nom, nbPieces: c.nbPieces, prixVente: c.prixVente })) },
+        avant: {
+          ...avant,
+          conditionnements: condsAvant.map((c) => ({ nom: c.nom, nbPieces: c.nbPieces, prixVente: c.prixVente })),
+          ...(estPack ? { composants: composantsAvant.map((c) => ({ produitId: c.composantId, quantite: c.quantite })) } : {}),
+        },
         apres: dto,
       });
       return { id };
@@ -241,6 +319,22 @@ export class CatalogueService {
     }
   }
 
+  /** Composition d'un pack : produits simples, actifs, chacun une fois, au moins deux pièces en tout. */
+  private async ecrireComposants(tx: Tx, packId: string, dto: ProduitDto) {
+    if (!dto.composants.length) return;
+    const ids = dto.composants.map((c) => c.produitId);
+    if (new Set(ids).size !== ids.length) throw new ErreurMetier('COMPOSANT_DOUBLON', 'Un même produit figure deux fois dans le pack : augmentez plutôt sa quantité');
+    if (ids.includes(packId)) throw new ErreurMetier('PACK_INVALIDE', 'Un pack ne peut pas se contenir lui-même');
+    if (dto.composants.reduce((t, c) => t + c.quantite, 0) < 2) throw new ErreurMetier('PACK_INVALIDE', 'Un pack réunit au moins deux pièces');
+    const trouves = await tx.select({ id: produits.id, designation: produits.designation, actif: produits.actif, estPack: produits.estPack }).from(produits).where(inArray(produits.id, ids));
+    for (const id of ids) {
+      const p = trouves.find((x) => x.id === id);
+      if (!p || !p.actif) throw new ErreurMetier('PRODUIT_INCONNU', 'Un produit du pack est inconnu ou archivé');
+      if (p.estPack) throw new ErreurMetier('PACK_INVALIDE', `« ${p.designation} » est déjà un pack : un pack ne peut pas en contenir un autre`);
+    }
+    await tx.insert(packComposants).values(dto.composants.map((c) => ({ packId, composantId: c.produitId, quantite: c.quantite })));
+  }
+
   private async enregistrerCodes(tx: Tx, produitId: string, dto: ProduitDto, conds: { id: string }[]) {
     if (!dto.codesBarres.length) return;
     const pris = await tx
@@ -260,7 +354,9 @@ export class CatalogueService {
     conds: (typeof conditionnements.$inferSelect)[],
     codes: (typeof codesBarres.$inferSelect)[],
     voirCouts: boolean,
+    pack?: { stock: number; cmpCentimes: number; composants: ComposantPack[] },
   ) {
+    const cmpCentimes = pack ? pack.cmpCentimes : p.cmpCentimes;
     return {
       id: p.id,
       code: p.code,
@@ -272,11 +368,26 @@ export class CatalogueService {
       marque: noms.marque,
       suiviLot: p.suiviLot,
       seuilAlerte: p.seuilAlerte,
-      stock: p.stock,
+      stock: pack ? pack.stock : p.stock,
       actif: p.actif,
+      estPack: p.estPack,
+      emplacement: p.emplacement,
+      ...(pack
+        ? {
+            composants: pack.composants.map((c) => ({
+              produitId: c.produitId,
+              code: c.code,
+              designation: c.designation,
+              quantite: c.quantite,
+              stock: c.stock,
+              actif: c.actif,
+              ...(voirCouts ? { cmp: Math.round(c.cmpCentimes / 100) } : {}),
+            })),
+          }
+        : {}),
       conditionnements: conds.map((c) => ({ id: c.id, nom: c.nom, nbPieces: c.nbPieces, prixVente: c.prixVente, actif: c.actif })),
       codesBarres: codes.map((c) => ({ code: c.code, conditionnementId: c.conditionnementId })),
-      ...(voirCouts ? { cmp: Math.round(p.cmpCentimes / 100) } : {}),
+      ...(voirCouts ? { cmp: Math.round(cmpCentimes / 100) } : {}),
     };
   }
 

@@ -148,7 +148,7 @@ export class RapportsService {
              coalesce((SELECT -sum(m.quantite) FROM mouvements_stock m WHERE m.produit_id = p.id AND m.type = 'vente' AND m.date >= ${depuis}), 0) AS ventes,
              (SELECT max(m.date) FROM mouvements_stock m WHERE m.produit_id = p.id AND m.type = 'vente') AS derniere
         FROM produits p JOIN categories k ON k.id = p.categorie_id
-       WHERE p.actif
+       WHERE p.actif AND NOT p.est_pack
        ORDER BY p.designation`);
     const produits = lignes.map((l) => {
       const ventes = nombre(l.ventes);

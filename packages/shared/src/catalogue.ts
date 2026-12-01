@@ -42,6 +42,13 @@ export const produitSchema = z.object({
   /** Le premier conditionnement est toujours la pièce (1 pièce). */
   conditionnements: z.array(conditionnementSchema).min(1).max(10),
   codesBarres: z.array(codeBarreSchema).max(20).default([]),
+  /** Rayon ou emplacement dans le magasin. */
+  emplacement: texteOptionnel(60),
+  /** Pack : produits qui le composent (quantité de pièces de chacun par pack). Vide : produit simple. */
+  composants: z
+    .array(z.object({ produitId: z.string().uuid(), quantite: z.number().int().min(1, 'Quantité au moins 1').max(1000) }))
+    .max(30)
+    .default([]),
 });
 export type ProduitDto = z.infer<typeof produitSchema>;
 

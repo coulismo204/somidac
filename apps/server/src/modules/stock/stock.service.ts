@@ -56,6 +56,8 @@ export class StockService {
   private async verrouillerProduit(tx: DbOuTx, produitId: string) {
     const [p] = await tx.select().from(produits).where(eq(produits.id, produitId)).for('update');
     if (!p) throw new ErreurMetier('PRODUIT_INTROUVABLE', 'Produit introuvable', HttpStatus.NOT_FOUND);
+    // Un pack n'a pas de stock propre : on achète, compte et ajuste les produits qui le composent.
+    if (p.estPack) throw new ErreurMetier('PRODUIT_PACK', `« ${p.designation} » est un pack : son stock est celui des produits qui le composent`);
     return p;
   }
 
@@ -269,7 +271,7 @@ export class StockService {
       .from(produits)
       .innerJoin(categories, eq(categories.id, produits.categorieId))
       .leftJoin(marques, eq(marques.id, produits.marqueId))
-      .where(and(eq(produits.actif, true), filtre))
+      .where(and(eq(produits.actif, true), eq(produits.estPack, false), filtre))
       .orderBy(asc(produits.designation));
     const tousLots = await this.db.select().from(lots).where(gt(lots.quantite, 0)).orderBy(sql`${lots.datePeremption} ASC NULLS LAST`);
 

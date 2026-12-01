@@ -8,6 +8,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -70,6 +71,10 @@ export const produits = pgTable(
     /** Coût moyen pondéré d'une pièce, en centimes de FCFA (règle R1). */
     cmpCentimes: bigint('cmp_centimes', { mode: 'number' }).notNull().default(0),
     actif: boolean('actif').notNull().default(true),
+    /** Pack : vendu comme un article, son stock est celui de ses composants (table pack_composants). */
+    estPack: boolean('est_pack').notNull().default(false),
+    /** Rayon ou emplacement dans le magasin. */
+    emplacement: text('emplacement'),
     creeLe: horodatage('cree_le').notNull().defaultNow(),
     creePar: uuid('cree_par').references(() => utilisateurs.id),
     modifieLe: horodatage('modifie_le').notNull().defaultNow(),
@@ -78,6 +83,25 @@ export const produits = pgTable(
     uniqueIndex('produits_code_uq').on(t.code),
     index('produits_designation_idx').on(t.designation),
     check('produits_stock_positif', sql`${t.stock} >= 0`),
+  ],
+);
+
+/** Composition d'un pack : nombre de pièces de chaque produit dans une pièce du pack. */
+export const packComposants = pgTable(
+  'pack_composants',
+  {
+    packId: uuid('pack_id')
+      .notNull()
+      .references(() => produits.id),
+    composantId: uuid('composant_id')
+      .notNull()
+      .references(() => produits.id),
+    quantite: integer('quantite').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.packId, t.composantId] }),
+    index('pack_composants_composant_idx').on(t.composantId),
+    check('pack_composants_quantite_positive', sql`${t.quantite} > 0`),
   ],
 );
 

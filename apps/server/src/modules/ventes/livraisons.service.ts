@@ -21,6 +21,7 @@ import {
   factureLignes,
   factures,
   lots,
+  packComposants,
   prixClients,
   produits,
 } from '../../noyau/base/schema';
@@ -28,6 +29,7 @@ import { ErreurMetier } from '../../noyau/commun/erreurs';
 import type { UtilisateurConnecte } from '../../noyau/commun/requete';
 import { ParametresService } from '../../noyau/parametres/parametres.service';
 import { SequencesService } from '../../noyau/sequences/sequences.service';
+import { etatPacks } from '../catalogue/catalogue.service';
 import { aujourdhui, DocumentOrigine, StockService } from '../stock/stock.service';
 
 type StatutLivraison = (typeof bonsLivraison.$inferSelect)['statut'];
@@ -108,6 +110,7 @@ export class LivraisonsService {
         codeProduit: produits.code,
         suiviLot: produits.suiviLot,
         stock: produits.stock,
+        estPack: produits.estPack,
         conditionnement: conditionnements.nom,
         nbPieces: conditionnements.nbPieces,
       })
@@ -118,12 +121,14 @@ export class LivraisonsService {
       .orderBy(asc(blLignes.ordre));
     const sorties = lignes.length
       ? await this.db
-          .select({ s: blSorties, numero: lots.numero, datePeremption: lots.datePeremption })
+          .select({ s: blSorties, numero: lots.numero, datePeremption: lots.datePeremption, produit: produits.designation })
           .from(blSorties)
           .innerJoin(lots, eq(lots.id, blSorties.lotId))
+          .innerJoin(produits, eq(produits.id, lots.produitId))
           .where(inArray(blSorties.blLigneId, lignes.map((l) => l.l.id)))
           .orderBy(asc(blSorties.ordre))
       : [];
+    const packs = await etatPacks(this.db, [...new Set(lignes.filter((x) => x.estPack).map((x) => x.l.produitId))]);
     const [facture] = await this.db.select({ id: factures.id, numero: factures.numero }).from(factures).where(eq(factures.blId, id));
     const bl = b.bl;
     const coutTotal = lignes.reduce((t, x) => t + (x.l.quantitePieces ?? 0) * (x.l.coutPieceCentimes ?? 0), 0);
@@ -149,12 +154,19 @@ export class LivraisonsService {
           produit: x.produit,
           codeProduit: x.codeProduit,
           suiviLot: x.suiviLot,
-          stockDisponible: x.stock,
+          stockDisponible: x.estPack ? (packs.get(x.l.produitId)?.stock ?? 0) : x.stock,
+          estPack: x.estPack,
           conditionnement: x.conditionnement,
           nbPieces: x.nbPieces,
           lots: sorties
             .filter((s) => s.s.blLigneId === l.id)
-            .map((s) => ({ numero: s.numero, datePeremption: s.datePeremption, quantite: s.s.quantite, quantiteRetournee: s.s.quantiteRetournee })),
+            .map((s) => ({
+              numero: s.numero,
+              datePeremption: s.datePeremption,
+              quantite: s.s.quantite,
+              quantiteRetournee: s.s.quantiteRetournee,
+              ...(x.estPack ? { produit: s.produit } : {}),
+            })),
           ...(voirCouts && coutPieceCentimes != null ? { coutPiece: Math.round(coutPieceCentimes / 100) } : {}),
         };
       }),
@@ -202,7 +214,10 @@ export class LivraisonsService {
 
       // Les produits sont verrouillés dans un ordre fixe : deux postes qui valident en même temps
       // des bons portant les mêmes produits s'attendent au lieu de se bloquer mutuellement.
-      const idsProduits = [...new Set(lignes.map((l) => l.produitId))].sort();
+      // Un pack sort ses composants : ils sont verrouillés avec les autres produits.
+      const idsLignes = [...new Set(lignes.map((l) => l.produitId))];
+      const compositions = await tx.select().from(packComposants).where(inArray(packComposants.packId, idsLignes));
+      const idsProduits = [...new Set([...idsLignes, ...compositions.map((c) => c.composantId)])].sort();
       const prods = await tx.select().from(produits).where(inArray(produits.id, idsProduits)).orderBy(asc(produits.id)).for('update');
       const conds = await tx.select().from(conditionnements).where(inArray(conditionnements.id, lignes.map((l) => l.conditionnementId)));
       const prix = await this.prixApplicables(tx, b.clientId, conds.map((c) => c.id));
@@ -218,13 +233,24 @@ export class LivraisonsService {
           throw new ErreurMetier('PRIX_MANQUANT', `« ${p.designation} » (${c.nom}) n'a pas de prix de vente : fixez-le dans la fiche produit`);
         }
         const pieces = l.quantite * c.nbPieces;
-        const sorties = await this.stock.sortie(tx, {
-          produitId: p.id,
-          quantite: pieces,
-          type: 'vente',
-          document: { type: 'bon_livraison', id },
-          utilisateurId: u.id,
-        });
+        const sorties: { lotId: string; quantite: number; coutCentimes: number }[] = [];
+        if (p.estPack) {
+          const composants = compositions.filter((x) => x.packId === p.id);
+          if (!composants.length) throw new ErreurMetier('PACK_VIDE', `Le pack « ${p.designation} » n'a aucun composant`);
+          for (const k of composants) {
+            try {
+              sorties.push(
+                ...(await this.stock.sortie(tx, { produitId: k.composantId, quantite: pieces * k.quantite, type: 'vente', document: { type: 'bon_livraison', id }, utilisateurId: u.id })),
+              );
+            } catch (e) {
+              const r = e instanceof ErreurMetier ? (e.getResponse() as { code: string; message: string; details?: unknown }) : undefined;
+              if (r?.code !== 'STOCK_INSUFFISANT') throw e;
+              throw new ErreurMetier(r.code, `Pack « ${p.designation} » : ${r.message}`, HttpStatus.CONFLICT, r.details);
+            }
+          }
+        } else {
+          sorties.push(...(await this.stock.sortie(tx, { produitId: p.id, quantite: pieces, type: 'vente', document: { type: 'bon_livraison', id }, utilisateurId: u.id })));
+        }
         await tx.insert(blSorties).values(sorties.map((s, i) => ({ blLigneId: l.id, ordre: i, lotId: s.lotId, quantite: s.quantite, coutCentimes: s.coutCentimes })));
         const cout = Math.round(sorties.reduce((t, s) => t + s.quantite * s.coutCentimes, 0) / pieces);
         const montant = montantLigne(l.quantite, prixUnitaire, l.remiseBp);
@@ -396,21 +422,40 @@ export class LivraisonsService {
     pieces: number,
     r: { destination: 'stock' | 'casse'; motif: string; document: DocumentOrigine; utilisateurId: string },
   ) {
-    const [ligne] = await tx.select({ produitId: blLignes.produitId }).from(blLignes).where(eq(blLignes.id, blLigneId));
+    const [ligne] = await tx.select({ quantitePieces: blLignes.quantitePieces }).from(blLignes).where(eq(blLignes.id, blLigneId));
     const sorties = await tx
-      .select({ s: blSorties, numero: lots.numero, datePeremption: lots.datePeremption })
+      .select({ s: blSorties, produitId: lots.produitId, numero: lots.numero, datePeremption: lots.datePeremption })
       .from(blSorties)
       .innerJoin(lots, eq(lots.id, blSorties.lotId))
       .where(eq(blSorties.blLigneId, blLigneId))
       .orderBy(asc(blSorties.ordre))
       .for('update', { of: blSorties });
+    // Chaque produit sorti revient dans ses lots : le produit lui-même, ou chaque composant d'un pack
+    // au prorata de ce qui est sorti à la vente (la composition du pack a pu changer depuis).
+    const parProduit = new Map<string, typeof sorties>();
+    for (const x of sorties) parProduit.set(x.produitId, [...(parProduit.get(x.produitId) ?? []), x]);
+    for (const [produitId, liste] of parProduit) {
+      const sorti = liste.reduce((t, x) => t + x.s.quantite, 0);
+      const aRendre = (pieces * sorti) / (ligne.quantitePieces ?? sorti);
+      if (!Number.isInteger(aRendre)) throw new ErreurMetier('RETOUR_IMPOSSIBLE', 'Quantité à retourner incohérente');
+      await this.rendreProduit(tx, produitId, liste, aRendre, r);
+    }
+  }
+
+  private async rendreProduit(
+    tx: Tx,
+    produitId: string,
+    sorties: { s: typeof blSorties.$inferSelect; numero: string; datePeremption: string | null }[],
+    pieces: number,
+    r: { destination: 'stock' | 'casse'; motif: string; document: DocumentOrigine; utilisateurId: string },
+  ) {
     let reste = pieces;
     for (const { s, numero, datePeremption } of sorties) {
       if (reste === 0) break;
       const q = Math.min(reste, s.quantite - s.quantiteRetournee);
       if (q <= 0) continue;
       const lotId = await this.stock.entree(tx, {
-        produitId: ligne.produitId,
+        produitId: produitId,
         quantite: q,
         coutCentimes: s.coutCentimes,
         numeroLot: numero || null,
@@ -421,7 +466,7 @@ export class LivraisonsService {
         utilisateurId: r.utilisateurId,
       });
       if (r.destination === 'casse') {
-        await this.stock.sortie(tx, { produitId: ligne.produitId, quantite: q, lotId, type: 'casse', document: r.document, motif: r.motif, utilisateurId: r.utilisateurId });
+        await this.stock.sortie(tx, { produitId: produitId, quantite: q, lotId, type: 'casse', document: r.document, motif: r.motif, utilisateurId: r.utilisateurId });
       }
       await tx.update(blSorties).set({ quantiteRetournee: s.quantiteRetournee + q }).where(eq(blSorties.id, s.id));
       reste -= q;
