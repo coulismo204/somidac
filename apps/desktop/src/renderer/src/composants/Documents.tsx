@@ -508,11 +508,10 @@ export function DocumentBonStock({ b, e }: { b: BonStockImprimable; e: Entrepris
   const tauxTva = e.tvaActive ? e.tauxTvaPct / 100 : 0;
   const achatTTC = lignes.reduce((t, l) => t + (l.pa ?? 0) * l.quantite, 0);
   const venteTTC = lignes.reduce((t, l) => t + (l.pv ?? 0) * l.quantite, 0);
-  const totaux = [
-    { libelle: 'Achat', ht: Math.round(achatTTC / (1 + tauxTva)), ttc: achatTTC },
-    { libelle: 'Vente', ht: lignes.reduce((t, l) => t + (l.prixVente ?? 0) * l.quantite, 0), ttc: venteTTC },
-  ];
   const avecAchat = lignes.some((l) => l.pa != null);
+  // Montant du bon : celui de la facture d'achat (prix d'achat) ; à défaut, la valeur au prix de vente.
+  const totalTTC = avecAchat ? achatTTC : venteTTC;
+  const totalHT = avecAchat ? Math.round(achatTTC / (1 + tauxTva)) : lignes.reduce((t, l) => t + (l.prixVente ?? 0) * l.quantite, 0);
   const m = (v: number | null) => (v == null ? '-' : formaterNombre(v));
   return (
     <div className="doc doc-bon-stock">
@@ -558,34 +557,19 @@ export function DocumentBonStock({ b, e }: { b: BonStockImprimable; e: Entrepris
           ))}
         </tbody>
       </table>
-      <table className="doc-recap-totaux">
-        <thead>
-          <tr>
-            <th />
-            {e.tvaActive ? (
-              <>
-                <th className="nombre">Total HT</th>
-                <th className="nombre">TVA {pct(e.tauxTvaPct)}</th>
-                <th className="nombre">Total TTC</th>
-              </>
-            ) : (
-              <th className="nombre">Total</th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {totaux
-            .filter((t) => t.libelle === 'Vente' || avecAchat)
-            .map((t) => (
-              <tr key={t.libelle}>
-                <th>{t.libelle}</th>
-                {e.tvaActive && <td className="nombre">{formaterMontant(t.ht, e.devise)}</td>}
-                {e.tvaActive && <td className="nombre">{formaterMontant(t.ttc - t.ht, e.devise)}</td>}
-                <td className="nombre doc-total">{formaterMontant(t.ttc, e.devise)}</td>
-              </tr>
-            ))}
-        </tbody>
-      </table>
+      <div className="doc-totaux">
+        {e.tvaActive ? (
+          <>
+            <span>Total HT</span><span className="nombre">{formaterMontant(totalHT, e.devise)}</span>
+            <span>TVA {pct(e.tauxTvaPct)}</span><span className="nombre">{formaterMontant(totalTTC - totalHT, e.devise)}</span>
+            <span className="doc-total">Total TTC</span><span className="nombre doc-total">{formaterMontant(totalTTC, e.devise)}</span>
+          </>
+        ) : (
+          <>
+            <span className="doc-total">Total</span><span className="nombre doc-total">{formaterMontant(totalTTC, e.devise)}</span>
+          </>
+        )}
+      </div>
       <div className="doc-signatures">
         <div>
           <div className="doc-libelle">{b.sens === 'entree' ? 'Réceptionné par' : 'Sorti par'}</div>

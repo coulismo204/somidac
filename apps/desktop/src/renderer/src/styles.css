@@ -556,9 +556,3 @@ table.tableau { width: 100%; border-collapse: collapse; }
 .doc-bon-stock .doc-table td { padding-left: 5px; padding-right: 5px; }
 .doc-bon-stock .doc-table td:first-child, .doc-bon-stock .doc-table td.nombre { white-space: nowrap; }
 .doc-bon-stock .doc-table td:nth-child(2) { width: 32%; }
-.doc-recap-totaux { margin-left: auto; border-collapse: collapse; font-variant-numeric: tabular-nums; break-inside: avoid; font-size: 11px; }
-.doc-recap-totaux th, .doc-recap-totaux td { padding: 5px 12px; border-bottom: 1px solid #e3e7ef; text-align: left; }
-.doc-recap-totaux thead th { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.3px; color: var(--texte-2); border-bottom: 1.5px solid var(--bleu); }
-.doc-recap-totaux .nombre { text-align: right; white-space: nowrap; }
-.doc-recap-totaux tbody th { font-weight: 600; color: var(--bleu); }
-.doc-recap-totaux td.doc-total { font-weight: 700; }
