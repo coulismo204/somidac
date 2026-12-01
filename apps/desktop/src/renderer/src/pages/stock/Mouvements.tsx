@@ -40,6 +40,7 @@ const TYPES: Record<Sens, [string, string][]> = {
     ['vente', 'Ventes'],
     ['casse', 'Casse'],
     ['peremption', 'Péremption'],
+    ['sortie', 'Sorties diverses'],
     ['retour_fournisseur', 'Retours fournisseurs'],
     ['ajustement', 'Ajustements'],
     ['inventaire', 'Inventaires'],
@@ -53,6 +54,7 @@ const LIBELLE_TYPE: Record<string, string> = {
   ajustement: 'Ajustement',
   casse: 'Casse',
   peremption: 'Péremption',
+  sortie: 'Sortie diverse',
   inventaire: 'Inventaire',
   ouverture: 'Stock d’ouverture',
 };
@@ -109,7 +111,6 @@ export function Mouvements({ sens }: { sens: Sens }) {
   }, [charger]);
 
   const voirValeur = journal?.resume.valeur !== undefined;
-  const r = journal?.resume;
 
   return (
     <>
@@ -128,39 +129,6 @@ export function Mouvements({ sens }: { sens: Sens }) {
           au <input type="date" value={au} min={du} onChange={(e) => e.target.value && setAu(e.target.value)} />
         </label>
       </div>
-
-      {r && (
-        <div className="grille-cartes" style={{ marginBottom: 16 }}>
-          <div className={`carte indicateur ${entree ? 'bord-entree' : 'bord-sortie'}`}>
-            <div className="libelle">{entree ? 'Pièces entrées' : 'Pièces sorties'}</div>
-            <div className="valeur" style={{ color: couleur }}>
-              {entree ? '+' : '-'} {formaterNombre(r.pieces)}
-            </div>
-            <div className="detail">
-              {r.mouvements} mouvement{r.mouvements > 1 ? 's' : ''} · {r.produits} produit{r.produits > 1 ? 's' : ''}
-            </div>
-          </div>
-          {voirValeur && (
-            <div className="carte indicateur">
-              <div className="libelle">Valeur au coût</div>
-              <div className="valeur">{formaterMontant(r.valeur)}</div>
-              <div className="detail">du {formaterJour(du)} au {formaterJour(au)}</div>
-            </div>
-          )}
-          {TYPES[sens]
-            .filter(([t]) => r.parType[t])
-            .map(([t, libelle]) => (
-              <button key={t} className={`carte indicateur filtre-type ${type === t ? 'actif' : ''}`} onClick={() => setType(type === t ? '' : t)} title="Filtrer sur ce type">
-                <div className="libelle">{libelle}</div>
-                <div className="valeur">{formaterNombre(r.parType[t].pieces)}</div>
-                <div className="detail">
-                  {r.parType[t].mouvements} mouvement{r.parType[t].mouvements > 1 ? 's' : ''}
-                  {r.parType[t].valeur !== undefined ? ` · ${formaterMontant(r.parType[t].valeur)}` : ''}
-                </div>
-              </button>
-            ))}
-        </div>
-      )}
 
       <div className="barre-outils">
         <input className="recherche" placeholder="Rechercher un produit (nom ou code)" value={recherche} onChange={(e) => setRecherche(e.target.value)} />

@@ -5,6 +5,7 @@ import { formaterDateHeure, formaterJour, formaterMontant, formaterNombre } from
 import { Inventaires } from './Inventaires';
 import { Mouvements } from './Mouvements';
 import { NouvelleReception, Receptions } from './Receptions';
+import { NouvelleSortie, Sorties } from './Sorties';
 
 interface LotEtat {
   id: string;
@@ -50,6 +51,7 @@ const TYPES: Record<string, string> = {
   ajustement: 'Ajustement',
   casse: 'Casse',
   peremption: 'Péremption',
+  sortie: 'Sortie diverse',
   inventaire: 'Inventaire',
   ouverture: 'Stock d’ouverture',
 };
@@ -176,6 +178,10 @@ export function Stock() {
   const [reception, setReception] = useState<'liste' | 'saisie'>('liste');
   const [vueEntrees, setVueEntrees] = useState<'receptions' | 'mouvements'>('receptions');
   const [messageReception, setMessageReception] = useState<string>();
+  const [receptionAImprimer, setReceptionAImprimer] = useState<string>();
+  const [sortie, setSortie] = useState<'liste' | 'saisie'>('liste');
+  const [vueSorties, setVueSorties] = useState<'bons' | 'mouvements'>('bons');
+  const [sortieAImprimer, setSortieAImprimer] = useState<string>();
   const [etat, setEtat] = useState<Etat>();
   const [recherche, setRecherche] = useState('');
   const [alertes, setAlertes] = useState(false);
@@ -208,18 +214,36 @@ export function Stock() {
       <div className="onglets">
         <button className={onglet === 'etat' ? 'actif' : ''} onClick={() => setOnglet('etat')}>État du stock</button>
         <button className={onglet === 'entrees' ? 'actif' : ''} onClick={() => (setOnglet('entrees'), setReception('liste'))}>Entrées de stock</button>
-        <button className={onglet === 'sorties' ? 'actif' : ''} onClick={() => setOnglet('sorties')}>Sorties de stock</button>
+        <button className={onglet === 'sorties' ? 'actif' : ''} onClick={() => (setOnglet('sorties'), setSortie('liste'))}>Sorties de stock</button>
         {peut('stock.ajuster') && <button className={onglet === 'inventaires' ? 'actif' : ''} onClick={() => setOnglet('inventaires')}>Inventaires</button>}
       </div>
       {onglet === 'entrees' && reception === 'saisie' ? (
-        <NouvelleReception onFermer={(msg) => (setReception('liste'), setMessageReception(msg), msg && void charger())} />
+        <NouvelleReception onFermer={(msg, id) => (setReception('liste'), setMessageReception(msg), setReceptionAImprimer(id), msg && void charger())} />
+      ) : onglet === 'sorties' && sortie === 'saisie' ? (
+        <NouvelleSortie onFermer={(id) => (setSortie('liste'), setVueSorties('bons'), setSortieAImprimer(id), id && void charger())} />
+      ) : onglet === 'sorties' && peut('stock.ajuster') ? (
+        <>
+          <div className="segments petits" role="group" style={{ marginBottom: 12 }}>
+            <button className={vueSorties === 'bons' ? 'actif' : ''} onClick={() => setVueSorties('bons')}>Bons de sortie</button>
+            <button className={vueSorties === 'mouvements' ? 'actif' : ''} onClick={() => setVueSorties('mouvements')}>Tous les mouvements</button>
+          </div>
+          {vueSorties === 'bons' ? (
+            <Sorties key={sortieAImprimer ?? 'liste'} aImprimer={sortieAImprimer} onImprime={() => setSortieAImprimer(undefined)} onNouvelle={() => (setSortieAImprimer(undefined), setSortie('saisie'))} />
+          ) : (
+            <Mouvements key="sorties" sens="sortie" />
+          )}
+        </>
       ) : onglet === 'entrees' && peut('achats.saisir') ? (
         <>
           <div className="segments petits" role="group" style={{ marginBottom: 12 }}>
             <button className={vueEntrees === 'receptions' ? 'actif' : ''} onClick={() => setVueEntrees('receptions')}>Réceptions</button>
             <button className={vueEntrees === 'mouvements' ? 'actif' : ''} onClick={() => setVueEntrees('mouvements')}>Tous les mouvements</button>
           </div>
-          {vueEntrees === 'receptions' ? <Receptions onNouvelle={() => (setMessageReception(undefined), setReception('saisie'))} message={messageReception} /> : <Mouvements key="entrees" sens="entree" />}
+          {vueEntrees === 'receptions' ? (
+            <Receptions key={receptionAImprimer ?? 'liste'} aImprimer={receptionAImprimer} onNouvelle={() => (setMessageReception(undefined), setReceptionAImprimer(undefined), setReception('saisie'))} message={messageReception} />
+          ) : (
+            <Mouvements key="entrees" sens="entree" />
+          )}
         </>
       ) : onglet === 'entrees' || onglet === 'sorties' ? (
         <Mouvements key={onglet} sens={onglet === 'entrees' ? 'entree' : 'sortie'} />
@@ -227,16 +251,6 @@ export function Stock() {
         <Inventaires onChangement={() => void charger()} />
       ) : (
         <>
-          {etat && (
-            <div className="grille-cartes" style={{ marginBottom: 16 }}>
-              {etat.resume.valeurTotale !== undefined && (
-                <div className="carte indicateur"><div className="libelle">Valeur du stock</div><div className="valeur">{formaterMontant(etat.resume.valeurTotale)}</div><div className="detail">au coût moyen</div></div>
-              )}
-              <div className="carte indicateur"><div className="libelle">Stock bas</div><div className="valeur">{etat.resume.stockBas}</div><div className="detail">produit(s) sous le seuil</div></div>
-              <div className="carte indicateur"><div className="libelle">À écouler</div><div className="valeur">{etat.resume.lotsBientotPerimes}</div><div className="detail">lot(s) bientôt périmé(s)</div></div>
-              <div className="carte indicateur"><div className="libelle">Périmés</div><div className="valeur" style={{ color: etat.resume.lotsPerimes ? 'var(--danger)' : undefined }}>{etat.resume.lotsPerimes}</div><div className="detail">lot(s) à retirer</div></div>
-            </div>
-          )}
           <div className="barre-outils">
             <input className="recherche" placeholder="Rechercher un produit" value={recherche} onChange={(e) => setRecherche(e.target.value)} />
             <label className="case"><input type="checkbox" checked={alertes} onChange={(e) => setAlertes(e.target.checked)} /> Seulement les alertes</label>

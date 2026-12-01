@@ -86,9 +86,26 @@ export function Coquille({ children }: { children: ReactNode }) {
     { chemin: '/sauvegardes', libelle: 'Sauvegardes', icone: 'sauvegarde', permission: PERMISSIONS.ADMIN_SAUVEGARDES },
     { chemin: '/journal', libelle: "Journal d'audit", icone: 'journal', permission: PERMISSIONS.AUDIT_VOIR },
   ].filter((l) => peut(l.permission));
+  // Barre latérale repliée (icônes seules) : préférence du poste, retenue d'une session à l'autre.
+  const [replie, setReplie] = useState(() => {
+    try {
+      return localStorage.getItem('somidac.barre-repliee') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const basculer = () =>
+    setReplie((r) => {
+      try {
+        localStorage.setItem('somidac.barre-repliee', r ? '0' : '1');
+      } catch {
+        // préférence non retenue : sans conséquence
+      }
+      return !r;
+    });
 
   return (
-    <div className="coquille">
+    <div className={replie ? 'coquille repliee' : 'coquille'}>
       <aside className="barre-laterale">
         <div className="marque-mini">
           <img src={logo} alt="" />
@@ -98,32 +115,36 @@ export function Coquille({ children }: { children: ReactNode }) {
           </div>
         </div>
         <nav aria-label="Navigation principale">
-          <NavLink to="/" end>
-            <Icone nom="tableau" /> Tableau de bord
+          <NavLink to="/" end title={replie ? 'Tableau de bord' : undefined}>
+            <Icone nom="tableau" /> <span className="libelle-nav">Tableau de bord</span>
           </NavLink>
           <div className="titre-groupe">Activité</div>
           {modulesVisibles.map((m) => (
-            <NavLink key={m.chemin} to={m.chemin}>
-              <Icone nom={m.icone} /> {m.libelle}
+            <NavLink key={m.chemin} to={m.chemin} title={replie ? m.libelle : undefined}>
+              <Icone nom={m.icone} /> <span className="libelle-nav">{m.libelle}</span>
               {m.lot && <span className="badge-lot">lot {m.lot}</span>}
             </NavLink>
           ))}
           {admin.length > 0 && <div className="titre-groupe">Administration</div>}
           {admin.map((m) => (
-            <NavLink key={m.chemin} to={m.chemin}>
-              <Icone nom={m.icone} /> {m.libelle}
+            <NavLink key={m.chemin} to={m.chemin} title={replie ? m.libelle : undefined}>
+              <Icone nom={m.icone} /> <span className="libelle-nav">{m.libelle}</span>
             </NavLink>
           ))}
         </nav>
         <div className="poste-info">
-          <strong>{poste?.nomAppareil}</strong>
-          {poste?.mode === 'principal' ? 'Héberge le serveur' : `Connecté au serveur ${poste?.serveur?.hote ?? ''}`}
-          <div className="realise-par">Réalisé par Wéllé Labs</div>
+          <div className="detail-poste">
+            <strong>{poste?.nomAppareil}</strong>
+            {poste?.mode === 'principal' ? 'Héberge le serveur' : `Connecté au serveur ${poste?.serveur?.hote ?? ''}`}
+          </div>
+          <div className="realise-par">{replie ? 'Wéllé Labs' : 'Réalisé par Wéllé Labs'}</div>
         </div>
       </aside>
       <div className="principal">
         <header className="barre-haute">
-          <div />
+          <button className="bouton discret bouton-menu" title={replie ? 'Déplier le menu' : 'Replier le menu'} aria-label={replie ? 'Déplier le menu' : 'Replier le menu'} aria-expanded={!replie} onClick={basculer}>
+            <Icone nom="menu" />
+          </button>
           <div className="utilisateur">
             <div style={{ textAlign: 'right' }}>
               <div className="nom">{profil?.nomComplet}</div>

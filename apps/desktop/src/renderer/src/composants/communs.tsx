@@ -83,6 +83,7 @@ const CHEMINS: Record<string, string> = {
   copier: 'M8 8h12v12H8zM4 16V4h12',
   sauvegarde: 'M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7',
   filtre: 'M3 4h18l-7 8v6l-4 2v-8z',
+  menu: 'M4 6h16M4 12h16M4 18h16',
   'filtre-off': 'M3 4h18l-7 8v6l-4 2v-8zM3 3l18 18',
   crayon: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
   telecharger: 'M12 4v11M7 10l5 5 5-5M5 20h14',

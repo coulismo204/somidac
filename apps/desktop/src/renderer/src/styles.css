@@ -537,3 +537,22 @@ table.tableau { width: 100%; border-collapse: collapse; }
 .pagination button:disabled { color: var(--texte-3); cursor: default; }
 .pagination span { margin: 0 10px 0 8px; }
 .pagination select { height: 30px; border: 1px solid var(--bord); border-radius: 6px; padding: 0 6px; font-size: 13px; background: var(--surface); }
+
+/* Barre latérale repliable : icônes seules, libellé au survol */
+.coquille { transition: grid-template-columns 0.18s ease; }
+.coquille.repliee { grid-template-columns: 68px 1fr; }
+.bouton-menu { padding: 6px; color: var(--texte-2); }
+.bouton-menu:hover { color: var(--bleu); }
+.coquille.repliee .barre-laterale { overflow-x: hidden; }
+.coquille.repliee .marque-mini { justify-content: center; padding: 16px 0 12px; }
+.coquille.repliee .marque-mini > div, .coquille.repliee .libelle-nav, .coquille.repliee .badge-lot, .coquille.repliee .detail-poste { display: none; }
+.coquille.repliee .barre-laterale nav { padding: 6px 8px 8px; }
+.coquille.repliee .barre-laterale a { justify-content: center; padding: 10px 0; }
+.coquille.repliee .barre-laterale .titre-groupe { font-size: 0; padding: 8px 0 4px; margin: 0 10px; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.coquille.repliee .poste-info { padding: 10px 4px; text-align: center; }
+.coquille.repliee .realise-par { font-size: 9px; margin-top: 0; line-height: 1.2; }
+/* Bons d'entrée et de sortie de stock : neuf colonnes sur une page A4 */
+.doc-bon-stock .doc-table th { font-size: 9px; letter-spacing: 0.2px; padding: 6px 5px; }
+.doc-bon-stock .doc-table td { padding-left: 5px; padding-right: 5px; }
+.doc-bon-stock .doc-table td:first-child, .doc-bon-stock .doc-table td.nombre { white-space: nowrap; }
+.doc-bon-stock .doc-table td:nth-child(2) { width: 32%; }

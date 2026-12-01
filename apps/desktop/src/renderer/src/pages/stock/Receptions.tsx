@@ -1,6 +1,7 @@
 import { PERMISSIONS } from '@somidac/shared';
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Champ, Icone, Message, Modale } from '../../composants/communs';
+import { ApercuDocument, BonStockImprimable, DocumentBonStock, useEntreprise } from '../../composants/Documents';
 import { ChoixPeriode, periodesUsuelles } from '../../composants/Rapport';
 import { messageErreur, useSession } from '../../contexte';
 import { lireClasseur, versDateIso } from '../../exports/lecture-xlsx';
@@ -188,7 +189,7 @@ async function lireImport(fichier: File, produits: Produit[], categories: Catego
 
 // ------------------------------------------------------------------ saisie d'une réception
 
-export function NouvelleReception({ onFermer }: { onFermer: (fait?: string) => void }) {
+export function NouvelleReception({ onFermer }: { onFermer: (fait?: string, id?: string) => void }) {
   const { appeler, peut } = useSession();
   const comptes = useComptes();
   const [fournisseurs, setFournisseurs] = useState<Fournisseur[]>([]);
@@ -251,7 +252,7 @@ export function NouvelleReception({ onFermer }: { onFermer: (fait?: string) => v
     setErreur(undefined);
     setEnvoi(true);
     try {
-      const r = await appeler<{ numero: string }>('POST', '/receptions', {
+      const r = await appeler<{ id: string; numero: string }>('POST', '/receptions', {
         fournisseurId: entete.fournisseurId,
         typeDocument: entete.typeDocument,
         reference: entete.reference,
@@ -269,7 +270,7 @@ export function NouvelleReception({ onFermer }: { onFermer: (fait?: string) => v
           datePeremption: l.datePeremption || null,
         })),
       });
-      onFermer(`Réception ${r.numero} enregistrée : ${lignes.length} article(s), ${formaterMontant(totalAchat)}.`);
+      onFermer(`Réception ${r.numero} enregistrée : ${lignes.length} article(s), ${formaterMontant(totalAchat)}.`, r.id);
     } catch (e) {
       setErreur(messageErreur(e));
     } finally {
@@ -469,23 +470,66 @@ interface DetailAchat {
   lignes: { id: string; produit: string; codeProduit: string; conditionnement: string; quantite: number; prixUnitaire: number; numeroLot: string | null; datePeremption: string | null }[];
 }
 
-export function Receptions({ onNouvelle, message }: { onNouvelle: () => void; message?: string }) {
+interface BonEntree {
+  id: string;
+  numero: string;
+  date: string;
+  typeDocument: string;
+  reference: string | null;
+  fournisseur: string;
+  telephoneFournisseur: string | null;
+  auteur: string | null;
+  lignes: { id: string; code: string; designation: string; conditionnement: string; nbPieces: number; quantite: number; prixAchat: number; prixVente: number | null; numeroLot: string | null; datePeremption: string | null }[];
+}
+
+/** Aperçu PDF du bon d'entrée d'une réception. */
+export function ApercuEntree({ id, onFermer }: { id: string; onFermer: () => void }) {
+  const { appeler } = useSession();
+  const entreprise = useEntreprise();
+  const [b, setB] = useState<BonEntree>();
+  const [erreur, setErreur] = useState<string>();
+  useEffect(() => {
+    appeler<BonEntree>('GET', `/receptions/${id}/bon`).then(setB).catch((e) => setErreur(messageErreur(e)));
+  }, [appeler, id]);
+  if (erreur) return <Message type="erreur">{erreur}</Message>;
+  if (!b || !entreprise) return null;
+  const bon: BonStockImprimable = {
+    sens: 'entree',
+    numero: b.numero,
+    date: b.date,
+    tiers: { libelle: 'Fournisseur', nom: b.fournisseur, telephone: b.telephoneFournisseur },
+    references: [[b.typeDocument === 'bl' ? 'BL du fournisseur' : 'Facture du fournisseur', b.reference]],
+    auteur: b.auteur,
+    lignes: b.lignes.map((l) => ({
+      id: l.id,
+      code: l.code,
+      designation: l.designation,
+      detail: [l.nbPieces > 1 ? l.conditionnement : null, l.numeroLot && `Lot ${l.numeroLot}`, l.datePeremption && `exp. ${formaterJour(l.datePeremption)}`].filter(Boolean).join(' · ') || undefined,
+      quantite: l.quantite,
+      prixAchat: l.prixAchat,
+      prixVente: l.prixVente,
+    })),
+  };
+  return (
+    <ApercuDocument titre={`Bon d'entrée ${b.numero}`} nomFichier={`Bon-d-entree-${b.numero}`} onFermer={onFermer}>
+      <DocumentBonStock b={bon} e={entreprise} />
+    </ApercuDocument>
+  );
+}
+
+export function Receptions({ onNouvelle, message, aImprimer }: { onNouvelle: () => void; message?: string; aImprimer?: string }) {
   const { appeler } = useSession();
   const [, d, a] = periodesUsuelles()[2];
   const [du, setDu] = useState(d);
   const [au, setAu] = useState(a);
   const [liste, setListe] = useState<ReceptionListe[]>();
   const [ouverte, setOuverte] = useState<DetailAchat>();
+  const [pdf, setPdf] = useState<string | undefined>(aImprimer);
   const [erreur, setErreur] = useState<string>();
   const charger = useCallback(() => {
     appeler<ReceptionListe[]>('GET', `/receptions?du=${du}&au=${au}`).then(setListe).catch((e) => setErreur(messageErreur(e)));
   }, [appeler, du, au]);
   useEffect(charger, [charger]);
-  const totaux = useMemo(() => {
-    const l = liste ?? [];
-    const avecBenefice = l.filter((x) => x.beneficeAttendu != null);
-    return { valeur: l.reduce((t, x) => t + x.total, 0), benefice: avecBenefice.reduce((t, x) => t + (x.beneficeAttendu ?? 0), 0), articles: l.reduce((t, x) => t + x.articles, 0), incomplet: avecBenefice.length < l.length };
-  }, [liste]);
   const voir = async (id: string) => {
     try {
       setOuverte(await appeler<DetailAchat>('GET', `/achats/${id}`));
@@ -501,14 +545,6 @@ export function Receptions({ onNouvelle, message }: { onNouvelle: () => void; me
       </div>
       <Message type="succes">{message}</Message>
       <Message type="erreur">{erreur}</Message>
-      {liste && (
-        <div className="grille-cartes" style={{ margin: '12px 0 16px' }}>
-          <div className="carte indicateur bord-entree"><div className="libelle">Valeur achetée</div><div className="valeur">{formaterMontant(totaux.valeur)}</div></div>
-          <div className="carte indicateur"><div className="libelle">Bénéfice attendu</div><div className="valeur">{formaterMontant(totaux.benefice)}</div>{totaux.incomplet && <div className="detail">hors articles sans prix de vente</div>}</div>
-          <div className="carte indicateur"><div className="libelle">Réceptions</div><div className="valeur">{liste.length}</div></div>
-          <div className="carte indicateur"><div className="libelle">Articles reçus</div><div className="valeur">{totaux.articles}</div></div>
-        </div>
-      )}
       <div className="carte">
         {!liste ? (
           <div className="vide">Chargement…</div>
@@ -531,13 +567,14 @@ export function Receptions({ onNouvelle, message }: { onNouvelle: () => void; me
                   <td className="nombre"><strong>{formaterMontant(r.total)}</strong></td>
                   <td className="nombre">{r.beneficeAttendu == null ? '-' : formaterMontant(r.beneficeAttendu)}</td>
                   <td className="nombre">{r.resteDu > 0 ? formaterMontant(r.resteDu) : '-'}</td>
-                  <td><div className="actions-ligne"><button className="bouton secondaire petit" onClick={() => void voir(r.id)}>Voir</button></div></td>
+                  <td><div className="actions-ligne"><button className="bouton secondaire petit" onClick={() => void voir(r.id)}>Voir</button><button className="bouton secondaire petit" onClick={() => setPdf(r.id)}>PDF</button></div></td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
       </div>
+      {pdf && <ApercuEntree id={pdf} onFermer={() => setPdf(undefined)} />}
       {ouverte && (
         <Modale titre={`${ouverte.numero} - ${ouverte.fournisseur}`} onFermer={() => setOuverte(undefined)} large>
           <table className="tableau tableau-dense">

@@ -480,6 +480,107 @@ export function DocumentBonReception({ r, e }: { r: ReceptionImprimable; e: Entr
   );
 }
 
+// ------------------------------------------------------------------ bons d'entrée et de sortie de stock
+
+export interface BonStockImprimable {
+  sens: 'entree' | 'sortie';
+  numero: string;
+  date: string;
+  tiers: { libelle: string; nom: string; telephone?: string | null };
+  references: [string, string | null | undefined][];
+  auteur: string | null;
+  lignes: { id: string; code: string; designation: string; detail?: string; quantite: number; prixAchat?: number | null; prixVente: number | null }[];
+}
+
+/**
+ * Bon d'entrée (réception) ou de sortie de stock : quantités, prix d'achat et de vente TTC et marge.
+ * Le prix d'achat est celui payé au fournisseur ; le prix de vente TTC ajoute la TVA quand elle s'applique.
+ */
+export function DocumentBonStock({ b, e }: { b: BonStockImprimable; e: Entreprise }) {
+  const ttc = (v: number | null) => (v == null ? null : e.tvaActive ? Math.round(v * (1 + e.tauxTvaPct / 100)) : v);
+  const lignes = b.lignes.map((l) => {
+    const pa = l.prixAchat ?? null;
+    const pv = ttc(l.prixVente);
+    const marge = pa != null && pv != null ? pv - pa : null;
+    return { ...l, pa, pv, marge, taux: marge != null && pv ? Math.round((marge / pv) * 1000) / 10 : null };
+  });
+  const totalAchat = lignes.reduce((t, l) => t + (l.pa ?? 0) * l.quantite, 0);
+  const complet = lignes.every((l) => l.pv != null);
+  const totalVente = lignes.reduce((t, l) => t + (l.pv ?? 0) * l.quantite, 0);
+  const avecAchat = lignes.some((l) => l.pa != null);
+  const m = (v: number | null) => (v == null ? '-' : formaterNombre(v));
+  return (
+    <div className="doc doc-bon-stock">
+      <EnTete
+        e={e}
+        titre={b.sens === 'entree' ? "Bon d'entrée en stock" : 'Bon de sortie de stock'}
+        numero={b.numero}
+        date={b.date}
+        tiers={b.tiers}
+        references={b.references}
+        mention={e.tvaActive ? `Prix TTC (TVA ${e.tauxTvaPct.toLocaleString('fr-FR')} %)` : 'Prix en FCFA'}
+      />
+      <table className="doc-table">
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Désignation</th>
+            <th className="nombre">Qté {b.sens === 'entree' ? 'entrée' : 'sortie'}</th>
+            {avecAchat && <th className="nombre">Prix d'achat TTC</th>}
+            <th className="nombre">Prix de vente TTC</th>
+            {avecAchat && <th className="nombre">Marge unitaire</th>}
+            {avecAchat && <th className="nombre">Marge %</th>}
+            {avecAchat && <th className="nombre">Total achat</th>}
+            <th className="nombre">Total vente</th>
+          </tr>
+        </thead>
+        <tbody>
+          {lignes.map((l) => (
+            <tr key={l.id}>
+              <td>{l.code}</td>
+              <td>
+                {l.designation}
+                {l.detail && <div className="doc-detail">{l.detail}</div>}
+              </td>
+              <td className="nombre">{formaterNombre(l.quantite)}</td>
+              {avecAchat && <td className="nombre">{m(l.pa)}</td>}
+              <td className="nombre">{m(l.pv)}</td>
+              {avecAchat && <td className="nombre">{m(l.marge)}</td>}
+              {avecAchat && <td className="nombre">{l.taux == null ? '-' : pct(l.taux) || '0 %'}</td>}
+              {avecAchat && <td className="nombre">{l.pa == null ? '-' : formaterNombre(l.pa * l.quantite)}</td>}
+              <td className="nombre">{l.pv == null ? '-' : formaterNombre(l.pv * l.quantite)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="doc-totaux">
+        <>
+          <span>Quantité totale</span><span className="nombre">{formaterNombre(lignes.reduce((t, l) => t + l.quantite, 0))}</span>
+          {avecAchat && (<><span>Total achat TTC</span><span className="nombre">{formaterMontant(totalAchat, e.devise)}</span></>)}
+          <span>Total vente TTC{complet ? '' : ' (articles avec prix)'}</span><span className="nombre">{formaterMontant(totalVente, e.devise)}</span>
+          {avecAchat && complet && (
+            <>
+              <span className="doc-total">Marge totale</span>
+              <span className="nombre doc-total">{formaterMontant(totalVente - totalAchat, e.devise)}{totalVente ? ` (${pct(Math.round(((totalVente - totalAchat) / totalVente) * 1000) / 10)})` : ''}</span>
+            </>
+          )}
+        </>
+      </div>
+      <div className="doc-signatures">
+        <div>
+          <div className="doc-libelle">{b.sens === 'entree' ? 'Réceptionné par' : 'Sorti par'}</div>
+          <div className="doc-case">{b.auteur ?? 'Nom, date et signature'}</div>
+        </div>
+        <div>
+          <div className="doc-libelle">{b.sens === 'entree' ? 'Contrôlé par' : 'Autorisé par'}</div>
+          <div className="doc-case">Nom et signature</div>
+        </div>
+      </div>
+      <Pied e={e} />
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ reçu de paiement
 
 export interface RecuImprimable {
