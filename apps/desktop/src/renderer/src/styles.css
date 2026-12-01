@@ -441,3 +441,55 @@ table.tableau { width: 100%; border-collapse: collapse; }
 .kpi { padding: 12px 14px; gap: 10px; }
 .kpi-valeur { font-size: 17.5px; }
 .kpi-icone { width: 30px; height: 30px; }
+
+/* ---------- Réception de marchandises ---------- */
+.lien-bouton { background: none; border: none; color: var(--bleu); font-weight: 600; font-size: 12px; cursor: pointer; padding: 0 0 0 6px; }
+.tableau-reception td.serre input, .tableau-reception td.serre select { height: 30px; font-size: 12.5px; }
+.pied-reception { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 16px; flex-wrap: wrap; }
+.totaux-reception { display: flex; gap: 22px; color: var(--texte-2); font-size: 13px; flex-wrap: wrap; }
+.totaux-reception strong { color: var(--bleu-nuit); margin-left: 4px; font-variant-numeric: tabular-nums; }
+
+/* ---------- Grand livre (présentation de l'état comptable) ---------- */
+.gl-ecran { overflow-x: auto; }
+.gl-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.gl-table th { background: #eef1f6; color: var(--texte); font-size: 11.5px; font-weight: 600; padding: 6px 8px; border: 1px solid #c9d0dc; text-align: center; }
+.gl-table td { padding: 4px 8px; border-left: 1px solid #c9d0dc; border-right: 1px solid #c9d0dc; vertical-align: top; }
+.gl-table td.nombre, .gl-table th.nombre { text-align: right; }
+.gl-table tbody tr:not(.gl-compte):not(.gl-total-compte):not(.gl-total-general) td { border-bottom: 1px solid #e6e9ef; }
+.gl-table tr.gl-compte td { font-weight: 700; color: var(--bleu-nuit); background: #f6f8fb; border: 1px solid #c9d0dc; padding-top: 6px; }
+.gl-table tr.gl-cumul td { color: var(--texte-2); }
+.gl-table tr.gl-total-compte td { font-weight: 700; border-top: 1.5px solid var(--texte); border-bottom: 1px solid #c9d0dc; text-align: right; }
+.gl-table tr.gl-total-compte td:first-child { text-align: center; }
+.gl-table tr.gl-total-general td { font-weight: 800; font-size: 14px; border: 1.5px solid var(--texte); padding: 8px; text-align: right; }
+.gl-table tr.gl-total-general td:first-child { text-align: left; font-size: 16px; }
+.gl-table .gl-lettre { text-align: center; font-weight: 700; color: var(--bleu); }
+.gl-table .mono { font-size: 11.5px; }
+/* Document imprimé : sobre, quadrillé, comme l'état comptable */
+.doc-grand-livre { font-family: Arial, Helvetica, sans-serif; color: #000; gap: 10px; min-height: auto; }
+.doc-grand-livre .gl-haut { display: flex; justify-content: space-between; font-size: 10px; }
+.doc-grand-livre .gl-titre { border: 1px solid #000; background: #e9e9e9; text-align: center; font-size: 15px; font-weight: 700; padding: 6px; margin: 4px 0; }
+.doc-grand-livre .gl-parametres { font-size: 10px; line-height: 1.8; }
+.gl-table.gl-imprime { font-size: 9px; }
+.gl-table.gl-imprime th { background: #e9e9e9; border-color: #000; font-size: 9px; padding: 3px 4px; }
+.gl-table.gl-imprime td { border-color: #000; padding: 2px 4px; }
+.gl-table.gl-imprime tbody tr:not(.gl-compte):not(.gl-total-compte):not(.gl-total-general) td { border-bottom: none; }
+.gl-table.gl-imprime tr.gl-compte td { background: none; color: #000; border: 1px solid #000; }
+.gl-table.gl-imprime tr.gl-total-compte td, .gl-table.gl-imprime tr.gl-total-general td { border-color: #000; color: #000; }
+.gl-table.gl-imprime tr.gl-total-general td { font-size: 11px; }
+.gl-table.gl-imprime tr.gl-total-general td:first-child { font-size: 13px; }
+.gl-table.gl-imprime .gl-lettre { color: #000; }
+.gl-table.gl-imprime .mono { font-family: inherit; font-size: 9px; white-space: nowrap; }
+.gl-table.gl-imprime tr { break-inside: avoid; }
+@media print {
+  .doc-grand-livre { page: grand-livre; min-height: auto; }
+  @page grand-livre {
+    size: A4;
+    margin: 10mm 9mm 14mm;
+    @bottom-right { content: counter(page) "/" counter(pages); font-family: Arial, sans-serif; font-size: 9px; }
+  }
+}
+.tableau-reception { table-layout: fixed; }
+.tableau-reception th, .tableau-reception td { padding-left: 6px; padding-right: 6px; }
+.tableau-reception td.mono { white-space: nowrap; }
+.tableau-reception td strong.designation { white-space: normal; }
+.tableau-reception td.serre input, .tableau-reception td.serre select { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; }

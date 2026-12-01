@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Message } from '../../composants/communs';
 import { CarteRapport, ChoixPeriode, DonneesRapport, libellePeriode, periodesUsuelles } from '../../composants/Rapport';
 import { messageErreur, useSession } from '../../contexte';
+import { GrandLivre } from './GrandLivre';
 import { aujourdhuiIso, formaterDateHeure, formaterJour, formaterMontant } from '../../format';
 
 function useRapport<T>(chemin: string | undefined) {
@@ -428,7 +429,7 @@ function Sensibles() {
 
 // ------------------------------------------------------------------ page
 
-type Onglet = 'ventes' | 'stock' | 'achats' | 'tresorerie' | 'resultat' | 'sensibles';
+type Onglet = 'ventes' | 'grandlivre' | 'stock' | 'achats' | 'tresorerie' | 'resultat' | 'sensibles';
 
 /** Module « Rapports » (§5.7) : chaque rapport s'exporte en Excel et en PDF. */
 export function Rapports() {
@@ -436,6 +437,7 @@ export function Rapports() {
   const tous = peut(PERMISSIONS.RAPPORTS_TOUS);
   const onglets: [Onglet, string, boolean][] = [
     ['ventes', 'Ventes et marges', tous || peut(PERMISSIONS.RAPPORTS_SES_VENTES)],
+    ['grandlivre', 'Grand livre', tous || peut(PERMISSIONS.RAPPORTS_SES_VENTES)],
     ['stock', 'Stock', tous || peut(PERMISSIONS.RAPPORTS_STOCK)],
     ['achats', 'Achats', tous],
     ['tresorerie', 'Trésorerie', tous],
@@ -460,6 +462,7 @@ export function Rapports() {
       {onglet === 'tresorerie' && <Tresorerie />}
       {onglet === 'resultat' && <ResultatMois />}
       {onglet === 'sensibles' && <Sensibles />}
+      {onglet === 'grandlivre' && <GrandLivre />}
     </>
   );
 }
