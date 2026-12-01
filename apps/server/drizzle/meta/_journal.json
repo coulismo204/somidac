@@ -57,6 +57,13 @@
       "when": 1795861753345,
       "tag": "0007_stock_ouverture",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796116357707,
+      "tag": "0008_reception_type_document",
+      "breakpoints": true
     }
   ]
 }

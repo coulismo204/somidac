@@ -1,0 +1,1 @@
+ALTER TABLE "achats" ADD COLUMN "type_document" text DEFAULT 'facture' NOT NULL;

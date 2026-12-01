@@ -1,10 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
-import { AchatDto, achatSchema, FournisseurDto, fournisseurSchema, PERMISSIONS } from '@somidac/shared';
+import { AchatDto, achatSchema, FournisseurDto, fournisseurSchema, PERMISSIONS, ReceptionStockDto, receptionStockSchema } from '@somidac/shared';
 import { AppareilCourant, ModuleMetier, Permissions, UtilisateurCourant } from '../../noyau/auth/decorateurs';
 import type { AppareilConnecte, UtilisateurConnecte } from '../../noyau/commun/requete';
 import { ZodPipe } from '../../noyau/commun/zod.pipe';
 import { AchatsService } from './achats.service';
 import { FournisseursService } from './fournisseurs.service';
+import { ReceptionsService } from './receptions.service';
 
 @Controller('fournisseurs')
 @ModuleMetier('achats')
@@ -68,5 +69,25 @@ export class AchatsController {
   @HttpCode(200)
   valider(@Param('id', ParseUUIDPipe) id: string, @UtilisateurCourant() u: UtilisateurConnecte, @AppareilCourant() a: AppareilConnecte) {
     return this.service.valider(id, u.id, a.id);
+  }
+}
+
+/** Réceptions de marchandises en une étape (Stock › Entrées de stock). */
+@Controller('receptions')
+@ModuleMetier('achats')
+@Permissions(PERMISSIONS.ACHATS_SAISIR)
+export class ReceptionsController {
+  constructor(private readonly service: ReceptionsService) {}
+
+  @Get()
+  lister(@Query('du') du?: string, @Query('au') au?: string) {
+    const jour = /^\d{4}-\d{2}-\d{2}$/;
+    const fin = au && jour.test(au) ? au : new Date().toISOString().slice(0, 10);
+    return this.service.lister(du && jour.test(du) ? du : `${fin.slice(0, 8)}01`, fin);
+  }
+
+  @Post()
+  enregistrer(@Body(new ZodPipe(receptionStockSchema)) dto: ReceptionStockDto, @UtilisateurCourant() u: UtilisateurConnecte, @AppareilCourant() a: AppareilConnecte) {
+    return this.service.enregistrer(dto, u, a.id);
   }
 }

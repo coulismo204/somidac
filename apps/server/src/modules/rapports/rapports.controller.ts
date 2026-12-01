@@ -4,6 +4,7 @@ import { ModuleMetier, Permissions, UtilisateurCourant } from '../../noyau/auth/
 import { ErreurMetier } from '../../noyau/commun/erreurs';
 import type { UtilisateurConnecte } from '../../noyau/commun/requete';
 import { aujourdhui } from '../stock/stock.service';
+import { GrandLivreService } from './grand-livre.service';
 import { GroupeVentes, RapportsService } from './rapports.service';
 import { SyntheseService } from './synthese.service';
 import { TableauDeBordService } from './tableau-de-bord.service';
@@ -24,7 +25,25 @@ function exigerUne(u: UtilisateurConnecte, ...permissions: Permission[]) {
 @Controller('rapports')
 @ModuleMetier('rapports')
 export class RapportsController {
-  constructor(private readonly service: RapportsService) {}
+  constructor(
+    private readonly service: RapportsService,
+    private readonly grandLivre: GrandLivreService,
+  ) {}
+
+  /** Grand livre (présentation de l'état comptable) : comptes clients ou ventes des commerciaux. */
+  @Get('grand-livre')
+  grandLivreRapport(
+    @UtilisateurCourant() u: UtilisateurConnecte,
+    @Query('type') type?: string,
+    @Query('du') du?: string,
+    @Query('au') au?: string,
+    @Query('compte') compte?: string,
+  ) {
+    exigerUne(u, PERMISSIONS.RAPPORTS_TOUS, PERMISSIONS.RAPPORTS_SES_VENTES);
+    const p = periode(du, au);
+    const id = compte && /^[0-9a-f-]{36}$/i.test(compte) ? compte : undefined;
+    return type === 'ventes' ? this.grandLivre.ventes(p.du, p.au, u, id) : this.grandLivre.clients(p.du, p.au, u, id);
+  }
 
   @Get('ventes')
   ventes(@UtilisateurCourant() u: UtilisateurConnecte, @Query('du') du?: string, @Query('au') au?: string, @Query('groupe') groupe?: string) {

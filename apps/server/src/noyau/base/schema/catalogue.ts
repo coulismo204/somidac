@@ -198,6 +198,8 @@ export const achats = pgTable(
       .references(() => fournisseurs.id),
     date: date('date', { mode: 'string' }).notNull(),
     referenceFournisseur: text('reference_fournisseur'),
+    /** La référence est un bon de livraison (bl) ou une facture du fournisseur. */
+    typeDocument: text('type_document').notNull().default('facture'),
     statut: statutAchat('statut').notNull().default('brouillon'),
     totalMarchandises: montant('total_marchandises').notNull().default(0),
     totalFrais: montant('total_frais').notNull().default(0),

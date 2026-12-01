@@ -111,7 +111,19 @@ export class AchatsService {
 
   /** Validation (§5.3) : numéro ACH, frais répartis, entrée en stock lot par lot, CMP recalculé (R1). */
   async valider(id: string, utilisateurId: string, appareilId: string) {
-    return this.db.transaction(async (tx) => {
+    return this.db.transaction((tx) => this.validerDans(tx, id, utilisateurId, appareilId));
+  }
+
+  /** Crée un brouillon dans une transaction en cours (réception en une étape, depuis le stock). */
+  async creerDans(tx: Tx, dto: AchatDto, utilisateurId: string) {
+    const [a] = await tx.insert(achats).values({ fournisseurId: dto.fournisseurId, date: dto.date, creePar: utilisateurId }).returning();
+    await this.ecrireContenu(tx, a.id, dto);
+    return a.id;
+  }
+
+  /** Validation dans une transaction en cours. */
+  async validerDans(tx: Tx, id: string, utilisateurId: string, appareilId: string) {
+    {
       const a = await this.brouillon(tx, id);
       const lignes = await tx.select().from(achatLignes).where(eq(achatLignes.achatId, id)).orderBy(asc(achatLignes.ordre));
       if (!lignes.length) throw new ErreurMetier('ACHAT_VIDE', "L'achat ne contient aucune ligne");
@@ -174,7 +186,7 @@ export class AchatsService {
         details: { numero, total, totalFrais, lignes: lignes.length },
       });
       return { id, numero, total };
-    });
+    }
   }
 
   // ------------------------------------------------------------------ outils

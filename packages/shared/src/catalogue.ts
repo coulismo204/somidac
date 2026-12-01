@@ -100,3 +100,41 @@ export const comptageInventaireSchema = z.object({
   comptages: z.array(z.object({ ligneId: z.string().uuid(), quantiteComptee: z.number().int().min(0).nullable() })).max(10_000),
 });
 export type ComptageInventaireDto = z.infer<typeof comptageInventaireSchema>;
+
+// ------------------------------------------------------------------ réception de marchandises (entrée de stock en une étape)
+
+/** Produit créé pendant la réception, s'il n'existe pas encore. */
+export const nouveauProduitSchema = z.object({
+  designation: z.string().trim().min(2, 'Désignation trop courte').max(160),
+  categorieId: z.string().uuid('Choisissez une catégorie'),
+  codeBarre: z.string().trim().regex(/^[0-9A-Za-z-]{4,32}$/, 'Code-barres invalide').optional().nullable().or(z.literal('')).transform((v) => v || null),
+  suiviLot: z.boolean(),
+  seuilAlerte: z.number().int().min(0).max(1_000_000).default(0),
+});
+
+export const ligneReceptionStockSchema = z
+  .object({
+    produitId: z.string().uuid().optional().nullable(),
+    nouveauProduit: nouveauProduitSchema.optional().nullable(),
+    /** Absent : la pièce. */
+    conditionnementId: z.string().uuid().optional().nullable(),
+    quantite: z.number().int().min(1, 'Quantité au moins 1').max(1_000_000),
+    prixAchat: montantFcfa,
+    /** Prix de vente du conditionnement : mis à jour sur la fiche du produit. */
+    prixVente: montantFcfa.nullable().optional(),
+    numeroLot: texteOptionnel(60),
+    datePeremption: dateIso.nullable().optional(),
+  })
+  .refine((l) => !!l.produitId !== !!l.nouveauProduit, 'Chaque ligne porte un produit existant ou un nouveau produit');
+
+export const receptionStockSchema = z.object({
+  fournisseurId: z.string().uuid('Choisissez le fournisseur'),
+  typeDocument: z.enum(['bl', 'facture']),
+  reference: z.string().trim().min(1, 'Indiquez le n° du BL ou de la facture').max(60),
+  date: dateIso,
+  montantPaye: montantFcfa.default(0),
+  comptePaiementId: z.string().uuid().nullable().optional(),
+  notes: texteOptionnel(500),
+  lignes: z.array(ligneReceptionStockSchema).min(1, 'Ajoutez au moins un article').max(500),
+});
+export type ReceptionStockDto = z.infer<typeof receptionStockSchema>;
