@@ -206,7 +206,7 @@ export function NouvelleReception({ onFermer }: { onFermer: (fait?: string) => v
 
   useEffect(() => {
     void Promise.all([appeler<Fournisseur[]>('GET', '/fournisseurs'), appeler<Produit[]>('GET', '/produits'), appeler<Categorie[]>('GET', '/categories')])
-      .then(([f, p, c]) => (setFournisseurs(f.filter((x) => x.actif)), setProduits(p), setCategories(c)))
+      .then(([f, p, c]) => (setFournisseurs(f.filter((x) => x.actif)), setProduits(p.filter((x) => !x.estPack)), setCategories(c)))
       .catch((e) => setErreur(messageErreur(e)));
   }, [appeler]);
 

@@ -82,6 +82,12 @@ const CHEMINS: Record<string, string> = {
   bouclier: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   copier: 'M8 8h12v12H8zM4 16V4h12',
   sauvegarde: 'M5 3h11l3 3v15H5zM8 3v6h8V3M8 21v-7h8v7',
+  filtre: 'M3 4h18l-7 8v6l-4 2v-8z',
+  'filtre-off': 'M3 4h18l-7 8v6l-4 2v-8zM3 3l18 18',
+  crayon: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
+  telecharger: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  recherche: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
+  lier: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zm12 7a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   cle2: 'M7 14a4 4 0 110-8 4 4 0 010 8zm3-4h11v3h-2v3h-3v-3h-6',
 };
 

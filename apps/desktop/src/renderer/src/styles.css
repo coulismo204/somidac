@@ -493,3 +493,47 @@ table.tableau { width: 100%; border-collapse: collapse; }
 .tableau-reception td.mono { white-space: nowrap; }
 .tableau-reception td strong.designation { white-space: normal; }
 .tableau-reception td.serre input, .tableau-reception td.serre select { width: 100%; min-width: 0; padding-left: 6px; padding-right: 6px; }
+
+/* Produits : recherche, filtres par colonne, tri, sélection, pagination */
+.recherche-produits { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.champ-recherche { flex: 1; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; background: var(--surface); border: 1px solid var(--bord); border-radius: 8px; color: var(--texte-3); }
+.champ-recherche:focus-within { border-color: var(--bleu); box-shadow: 0 0 0 3px var(--bleu-clair); }
+.champ-recherche input { flex: 1; border: none; outline: none; background: none; height: 100%; font-size: 14px; color: var(--texte); }
+.bouton-icone { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--bord); border-radius: 8px; color: var(--bleu); cursor: pointer; }
+.bouton-icone:hover:not(:disabled) { border-color: var(--bleu); }
+.bouton-icone.actif { background: var(--bleu-clair); border-color: var(--bleu); }
+.bouton-icone:disabled { color: var(--texte-3); cursor: default; }
+.pied-table-produits .bouton-icone { width: 32px; height: 32px; }
+.actions-produits { display: flex; gap: 10px; margin-bottom: 14px; }
+.compte-produits { display: flex; align-items: baseline; gap: 14px; margin-bottom: 8px; font-size: 14px; color: var(--texte-2); }
+.compte-produits strong { color: var(--texte); font-size: 15px; }
+.table-produits { overflow: hidden; }
+.defilement-produits { overflow-x: auto; }
+.table-produits .tableau { table-layout: fixed; min-width: 1000px; }
+.table-produits .tableau th { white-space: normal; padding: 8px 6px; font-size: 10.5px; letter-spacing: 0.3px; line-height: 1.25; vertical-align: middle; }
+.table-produits .tableau td { padding-left: 6px; padding-right: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table-produits .tableau td.cellule-designation { white-space: normal; }
+.table-produits td.mono { white-space: nowrap; font-size: 12px; }
+.table-produits td strong.designation { white-space: normal; }
+.table-produits tr.selectionnee td { background: var(--bleu-clair); }
+.table-produits input[type='checkbox'] { width: 15px; height: 15px; accent-color: var(--bleu); cursor: pointer; }
+.th-produit { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.table-produits .tableau th.nombre { text-align: left; }
+.th-tri { display: inline-flex; align-items: center; gap: 3px; text-align: inherit; background: none; border: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.th-tri .fleche { color: var(--texte-3); font-size: 11px; }
+.th-tri .fleche.active { color: var(--bleu); }
+.th-filtre { display: grid; place-items: center; width: 18px; height: 18px; border: none; border-radius: 4px; background: none; color: var(--texte-3); cursor: pointer; flex-shrink: 0; }
+.th-filtre:hover { color: var(--bleu); background: var(--bleu-clair); }
+.th-filtre.actif { color: #fff; background: var(--bleu); }
+.ligne-filtres th { background: var(--surface); padding: 6px 6px !important; position: static; }
+.ligne-filtres input, .ligne-filtres select { width: 100%; height: 28px; padding: 0 6px; border: 1px solid var(--bord); border-radius: 6px; font-size: 12px; font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--texte); background: var(--surface); }
+.ligne-filtres input.nombre { text-align: right; }
+.filtre-double { display: flex; gap: 4px; }
+.filtre-double select { width: 70px; flex-shrink: 0; padding: 0 2px; }
+.pied-table-produits { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-top: 1px solid var(--bord); }
+.pagination { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--texte-2); }
+.pagination button { width: 30px; height: 30px; border: none; background: none; border-radius: 6px; color: var(--bleu); font-size: 16px; cursor: pointer; }
+.pagination button:hover:not(:disabled) { background: var(--bleu-clair); }
+.pagination button:disabled { color: var(--texte-3); cursor: default; }
+.pagination span { margin: 0 10px 0 8px; }
+.pagination select { height: 30px; border: 1px solid var(--bord); border-radius: 6px; padding: 0 6px; font-size: 13px; background: var(--surface); }

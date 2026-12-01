@@ -62,7 +62,7 @@ export function EditeurAchat({ id, onFermer }: { id?: string; onFermer: (modifie
       const [f, p] = await Promise.all([appeler<Fournisseur[]>('GET', '/fournisseurs'), appeler<Produit[]>('GET', '/produits')]);
       setFournisseurs(f.filter((x) => x.actif));
       setTousFournisseurs(f);
-      setProduits(p);
+      setProduits(p.filter((x) => !x.estPack));
       if (id) {
         const d = await appeler<AchatDetail>('GET', `/achats/${id}`);
         setDetail(d);

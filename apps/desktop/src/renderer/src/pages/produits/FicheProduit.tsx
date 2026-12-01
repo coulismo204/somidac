@@ -33,8 +33,24 @@ export interface Produit {
   stock: number;
   actif: boolean;
   cmp?: number;
+  estPack: boolean;
+  emplacement: string | null;
+  /** Liste seulement : premier code-barres et dernier fournisseur. */
+  codeBarre?: string | null;
+  fournisseur?: string | null;
+  /** Pack : produits qui le composent. */
+  composants?: ComposantPack[];
   conditionnements: (Conditionnement & { id: string })[];
   codesBarres: { code: string; conditionnementId: string | null }[];
+}
+export interface ComposantPack {
+  produitId: string;
+  code: string;
+  designation: string;
+  quantite: number;
+  stock: number;
+  actif: boolean;
+  cmp?: number;
 }
 
 /** Création ou modification d'un produit (§5.2). */
@@ -53,6 +69,7 @@ export function FicheProduit({ produit, onFermer, onEnregistre }: { produit?: Pr
     suiviLot: produit?.suiviLot ?? true,
     seuilAlerte: produit?.seuilAlerte ?? 0,
     actif: produit?.actif ?? true,
+    emplacement: produit?.emplacement ?? '',
   });
   const [conds, setConds] = useState<Conditionnement[]>(
     produit?.conditionnements.filter((c) => c.actif).map((c) => ({ ...c })) ?? [{ nom: 'Pièce', nbPieces: 1, prixVente: null, actif: true }],
@@ -87,6 +104,8 @@ export function FicheProduit({ produit, onFermer, onEnregistre }: { produit?: Pr
         suiviLot: f.suiviLot,
         seuilAlerte: Number(f.seuilAlerte),
         actif: f.actif,
+        emplacement: f.emplacement.trim() || null,
+        composants: [],
         conditionnements: conds.map((c) => ({ ...(c.id ? { id: c.id } : {}), nom: c.nom, nbPieces: Number(c.nbPieces), prixVente: c.prixVente === null || (c.prixVente as unknown) === '' ? null : Number(c.prixVente), actif: true })),
         codesBarres: codes.filter((c) => c.code.trim()).map((c) => ({ code: c.code.trim(), conditionnement: c.conditionnement })),
       };
@@ -126,6 +145,7 @@ export function FicheProduit({ produit, onFermer, onEnregistre }: { produit?: Pr
             <input id="marque" list="marques" value={f.marque} onChange={(e) => setF({ ...f, marque: e.target.value })} />
             <datalist id="marques">{marques.map((m) => <option key={m.id} value={m.nom} />)}</datalist>
           </div>
+          <Champ libelle="Localisation (rayon, réserve)" value={f.emplacement} maxLength={60} onChange={(e) => setF({ ...f, emplacement: e.target.value })} />
           <Champ libelle="Seuil d'alerte (pièces)" type="number" min={0} value={f.seuilAlerte} onChange={(e) => setF({ ...f, seuilAlerte: Number(e.target.value) })} />
           <div className="champ" style={{ justifyContent: 'flex-end' }}>
             <label className="case">
